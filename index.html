@@ -1,0 +1,1334 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multi-Track Stem Player Studio</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        daw: {
+                            bg: '#121316',
+                            surface: '#1a1c23',
+                            panel: '#222530',
+                            border: '#2e3242',
+                            accent: '#6366f1',
+                            solo: '#06b6d4',
+                            mute: '#eab308',
+                            peak: '#ef4444'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Custom scrollbar for modern DAW look */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #121316;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #2e3242;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #4b5563;
+        }
+        /* Custom Range Slider styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            background: transparent;
+        }
+        input[type=range]:focus {
+            outline: none;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 6px;
+            cursor: pointer;
+            background: #2e3242;
+            border-radius: 3px;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            height: 16px;
+            width: 16px;
+            border-radius: 50%;
+            background: #6366f1;
+            cursor: pointer;
+            -webkit-appearance: none;
+            margin-top: -5px;
+            box-shadow: 0 0 8px rgba(99, 102, 241, 0.5);
+            transition: transform 0.1s ease;
+        }
+        input[type=range]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+        .drag-over {
+            border-color: #6366f1 !important;
+            background-color: rgba(99, 102, 241, 0.1) !important;
+        }
+    </style>
+</head>
+<body class="bg-daw-bg text-gray-200 min-h-screen flex flex-col font-sans antialiased select-none">
+
+    <!-- Header Navigation -->
+    <header class="border-b border-daw-border bg-daw-surface px-6 py-4 flex flex-wrap items-center justify-between gap-4 shadow-lg">
+        <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-indigo-600 to-cyan-400 flex items-center justify-center shadow-md shadow-indigo-500/20">
+                <i class="fa-solid to-white fa-sliders text-xl"></i>
+            </div>
+            <div>
+                <h1 class="font-bold text-lg tracking-wide text-white flex items-center gap-2">
+                    STEM STUDIO <span class="text-xs font-normal px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30">PRO</span>
+                </h1>
+                <p class="text-xs text-gray-400">Sample-Accurate Web Audio Stem Player</p>
+            </div>
+        </div>
+
+        <!-- Quick Actions & Load Demo -->
+        <div class="flex items-center gap-3">
+            <button id="sessions-drawer-btn" class="px-4 py-2 bg-daw-panel hover:bg-gray-700 border border-daw-border text-cyan-400 font-medium text-sm rounded-lg transition-all flex items-center gap-2">
+                <i class="fa-solid fa-folder-open"></i> Sessions (<span id="session-count-badge">0</span>)
+            </button>
+            <button id="save-session-btn" class="px-4 py-2 bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-medium text-sm rounded-lg shadow-md hover:shadow-emerald-500/20 transition-all flex items-center gap-2">
+                <i class="fa-solid fa-floppy-disk"></i> Save Session
+            </button>
+            <button id="load-demo-btn" class="px-4 py-2 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-medium text-sm rounded-lg shadow-md hover:shadow-indigo-500/20 transition-all flex items-center gap-2">
+                <i class="fa-solid fa-wand-magic-sparkles"></i> Load Demo
+            </button>
+            <label for="stem-file-input" class="px-4 py-2 bg-daw-panel hover:bg-gray-700 border border-daw-border text-white font-medium text-sm rounded-lg cursor-pointer transition-all flex items-center gap-2">
+                <i class="fa-solid fa-plus text-indigo-400"></i> Add Stems
+            </label>
+            <input type="file" id="stem-file-input" multiple accept="audio/*" class="hidden">
+            
+            <button id="clear-all-btn" class="px-3 py-2 bg-daw-panel hover:bg-red-500/20 border border-daw-border hover:border-red-500/40 text-gray-400 hover:text-red-400 text-sm rounded-lg transition-all" title="Clear All Tracks">
+                <i class="fa-solid fa-trash-can"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- Sessions Drawer Modal Overlay -->
+    <div id="sessions-modal" class="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm hidden flex items-center justify-center p-4">
+        <div class="bg-daw-surface border border-daw-border rounded-2xl w-full max-w-xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="p-5 border-b border-daw-border flex items-center justify-between bg-daw-panel">
+                <div class="flex items-center gap-2 text-white font-bold text-lg">
+                    <i class="fa-solid fa-compact-disc text-cyan-400"></i> Saved Songs & Stems Sessions
+                </div>
+                <button id="close-sessions-btn" class="text-gray-400 hover:text-white text-lg">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+            
+            <div id="sessions-list" class="flex-1 overflow-y-auto p-5 flex flex-col gap-3">
+                <!-- Sessions list rendered dynamically -->
+            </div>
+
+            <div class="p-4 border-t border-daw-border bg-daw-panel flex justify-between items-center text-xs text-gray-400">
+                <span>Stored in browser (IndexedDB)</span>
+                <button id="new-session-prompt-btn" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded font-medium transition-all">
+                    + Save Current Mix as New Session
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Studio Workspace -->
+    <main class="flex-1 flex flex-col p-4 md:p-6 max-w-7xl w-full mx-auto gap-6">
+
+        <!-- Top Control Bar (Master Transport & Timeline) -->
+        <section class="bg-daw-surface border border-daw-border rounded-2xl p-5 shadow-xl flex flex-col gap-4">
+            <div class="flex flex-wrap items-center justify-between gap-4">
+                
+                <!-- Transport Buttons -->
+                <div class="flex items-center gap-3">
+                    <button id="play-btn" class="w-12 h-12 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-900 font-bold flex items-center justify-center text-lg shadow-lg shadow-emerald-500/20 transition-all">
+                        <i class="fa-solid fa-play ml-0.5"></i>
+                    </button>
+                    <button id="stop-btn" class="w-10 h-10 rounded-full bg-daw-panel hover:bg-gray-700 text-gray-300 flex items-center justify-center border border-daw-border transition-all">
+                        <i class="fa-solid fa-square text-sm"></i>
+                    </button>
+                    <button id="loop-btn" class="w-10 h-10 rounded-full bg-daw-panel border border-daw-border text-gray-400 hover:text-white flex items-center justify-center transition-all" title="Toggle Loop">
+                        <i class="fa-solid fa-repeat text-sm"></i>
+                    </button>
+                    
+                    <!-- Time Display -->
+                    <div class="ml-2 font-mono bg-daw-bg px-4 py-2 rounded-xl border border-daw-border text-cyan-400 text-lg tracking-wider flex items-center gap-1 shadow-inner">
+                        <span id="current-time">00:00.00</span>
+                        <span class="text-gray-600">/</span>
+                        <span id="total-duration" class="text-gray-400">00:00.00</span>
+                    </div>
+                </div>
+
+                <!-- Master Controls & Global Actions -->
+                <div class="flex items-center gap-6">
+                    <!-- Global Mute/Solo Clear -->
+                    <div class="flex gap-2">
+                        <button id="unmute-all-btn" class="px-2.5 py-1 text-xs bg-daw-panel border border-daw-border rounded text-gray-300 hover:text-yellow-400 hover:border-yellow-400/50 transition-all">
+                            Reset Mutes
+                        </button>
+                        <button id="unsolo-all-btn" class="px-2.5 py-1 text-xs bg-daw-panel border border-daw-border rounded text-gray-300 hover:text-cyan-400 hover:border-cyan-400/50 transition-all">
+                            Reset Solos
+                        </button>
+                    </div>
+
+                    <!-- Master Volume -->
+                    <div class="flex items-center gap-3 bg-daw-bg px-4 py-2 rounded-xl border border-daw-border">
+                        <i class="fa-solid fa-volume-high text-indigo-400 text-sm"></i>
+                        <div class="flex flex-col">
+                            <span class="text-[10px] font-semibold tracking-wider text-gray-400 uppercase">Master Volume</span>
+                            <input type="range" id="master-volume" min="0" max="1" step="0.01" value="0.8" class="w-28 accent-indigo-500">
+                        </div>
+                        <span id="master-vol-readout" class="text-xs font-mono w-8 text-right text-gray-300">80%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Master Scrubber / Timeline Waveform Display -->
+            <div class="relative w-full bg-daw-bg h-12 rounded-xl border border-daw-border overflow-hidden cursor-pointer" id="timeline-container">
+                <canvas id="master-waveform-canvas" class="absolute inset-0 w-full h-full opacity-60"></canvas>
+                <div id="playhead" class="absolute top-0 bottom-0 w-0.5 bg-cyan-400 z-10 shadow-[0_0_8px_#06b6d4]">
+                    <div class="w-3 h-3 bg-cyan-400 rounded-full -ml-1.25 -mt-1 shadow"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Drop Zone & Track Container -->
+        <section id="drop-zone" class="flex-1 bg-daw-surface border-2 border-dashed border-daw-border rounded-2xl p-6 transition-all flex flex-col">
+            <div id="empty-state" class="flex-1 flex flex-col items-center justify-center text-center py-16 gap-4">
+                <div class="w-16 h-16 rounded-2xl bg-daw-panel border border-daw-border flex items-center justify-center text-indigo-400 text-2xl shadow-inner">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                </div>
+                <div>
+                    <h3 class="text-lg font-semibold text-white">No Stems Loaded</h3>
+                    <p class="text-sm text-gray-400 max-w-md mt-1">
+                        Drag and drop your stem audio files (WAV, MP3, AAC, OGG, FLAC) here, or load the built-in synthesis demo track to test.
+                    </p>
+                </div>
+                <div class="flex gap-3 mt-2">
+                    <button id="empty-demo-btn" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium rounded-lg shadow-md transition-all">
+                        Load Synth Demo Stems
+                    </button>
+                    <label for="stem-file-input" class="px-4 py-2 bg-daw-panel hover:bg-gray-700 text-white text-sm font-medium rounded-lg border border-daw-border cursor-pointer transition-all">
+                        Browse Files
+                    </label>
+                </div>
+            </div>
+
+            <!-- List of Audio Tracks / Stem Strips -->
+            <div id="track-list" class="flex flex-col gap-3"></div>
+        </section>
+
+        <!-- User Guide / Instructions -->
+        <section class="bg-daw-surface/50 border border-daw-border/60 rounded-xl p-4 text-xs text-gray-400 flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
+            <div class="flex items-center gap-2 text-gray-300 font-medium">
+                <i class="fa-solid fa-circle-info text-indigo-400 text-sm"></i> DAW Quick Features:
+            </div>
+            <div class="flex flex-wrap gap-x-6 gap-y-1">
+                <span><strong class="text-yellow-400">Mute (M):</strong> Silences the selected stem.</span>
+                <span><strong class="text-cyan-400">Solo (S):</strong> Isolates one or more stems.</span>
+                <span><strong>Pan:</strong> Adjusts L/R stereo positioning via Web Audio <code>StereoPannerNode</code>.</span>
+                <span><strong>Waveform:</strong> Visualizes individual stem audio & real-time peak meters.</span>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Web Audio Engine Script -->
+    <script>
+        // IndexedDB Storage Manager for large Audio ArrayBuffers & Sessions
+        class SessionStorageManager {
+            constructor() {
+                this.dbName = 'StemPlayerStudioDB';
+                this.dbVersion = 1;
+                this.db = null;
+            }
+
+            async init() {
+                return new Promise((resolve, reject) => {
+                    const req = indexedDB.open(this.dbName, this.dbVersion);
+                    req.onupgradeneeded = (e) => {
+                        const db = e.target.result;
+                        if (!db.objectStoreNames.contains('sessions')) {
+                            db.createObjectStore('sessions', { keyPath: 'id' });
+                        }
+                    };
+                    req.onsuccess = (e) => {
+                        this.db = e.target.result;
+                        resolve();
+                    };
+                    req.onerror = (e) => reject(e.target.error);
+                });
+            }
+
+            async saveSession(session) {
+                return new Promise((resolve, reject) => {
+                    const tx = this.db.transaction('sessions', 'readwrite');
+                    const store = tx.objectStore('sessions');
+                    store.put(session);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = (e) => reject(e.target.error);
+                });
+            }
+
+            async getAllSessions() {
+                return new Promise((resolve, reject) => {
+                    const tx = this.db.transaction('sessions', 'readonly');
+                    const store = tx.objectStore('sessions');
+                    const req = store.getAll();
+                    req.onsuccess = () => resolve(req.result || []);
+                    req.onerror = (e) => reject(e.target.error);
+                });
+            }
+
+            async deleteSession(id) {
+                return new Promise((resolve, reject) => {
+                    const tx = this.db.transaction('sessions', 'readwrite');
+                    const store = tx.objectStore('sessions');
+                    store.delete(id);
+                    tx.oncomplete = () => resolve();
+                    tx.onerror = (e) => reject(e.target.error);
+                });
+            }
+        }
+
+        // Web Audio API State & Logic
+        class StemPlayerEngine {
+            constructor() {
+                this.audioCtx = null;
+                this.masterGain = null;
+                this.tracks = []; // Array of Track objects
+                this.isPlaying = false;
+                this.isLooping = false;
+                this.startTime = 0; // Context time when play started
+                this.pauseOffset = 0; // Accumulated playback time in seconds
+                this.duration = 0;
+                this.animationFrameId = null;
+
+                // Callbacks for UI updates
+                this.onTimeUpdate = null;
+                this.onEnded = null;
+            }
+
+            initContext() {
+                if (!this.audioCtx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    this.audioCtx = new AudioContext();
+                    this.masterGain = this.audioCtx.createGain();
+                    this.masterGain.gain.value = 0.8;
+                    this.masterGain.connect(this.audioCtx.destination);
+                }
+                if (this.audioCtx.state === 'suspended') {
+                    this.audioCtx.resume();
+                }
+            }
+
+            getCurrentTime() {
+                if (!this.isPlaying) return this.pauseOffset;
+                let elapsed = this.audioCtx.currentTime - this.startTime;
+                let current = this.pauseOffset + elapsed;
+                
+                if (this.duration > 0) {
+                    if (this.isLooping) {
+                        current = current % this.duration;
+                    } else if (current >= this.duration) {
+                        current = this.duration;
+                    }
+                }
+                return current;
+            }
+
+            setMasterVolume(val) {
+                if (this.masterGain) {
+                    this.masterGain.gain.setValueAtTime(val, this.audioCtx.currentTime);
+                }
+            }
+
+            async addTrack(buffer, name, rawArrayBuffer = null) {
+                this.initContext();
+
+                // Convert AudioBuffer channels to ArrayBuffer if rawArrayBuffer not provided directly
+                let storedRawBuffer = rawArrayBuffer;
+                if (!storedRawBuffer && buffer) {
+                    storedRawBuffer = this.audioBufferToArrayBuffer(buffer);
+                }
+
+                const track = {
+                    id: 'track-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+                    name: name,
+                    buffer: buffer,
+                    rawBuffer: storedRawBuffer,
+                    volume: 1.0,
+                    pan: 0,
+                    isMuted: false,
+                    isSoloed: false,
+                    sourceNode: null,
+                    gainNode: this.audioCtx.createGain(),
+                    pannerNode: this.audioCtx.createStereoPanner ? this.audioCtx.createStereoPanner() : null,
+                    analyserNode: this.audioCtx.createAnalyser()
+                };
+
+                // Configure Analyser Node
+                track.analyserNode.fftSize = 64;
+
+                // Audio Node Graph Wiring: Gain -> Panner -> Analyser -> Master Gain
+                if (track.pannerNode) {
+                    track.gainNode.connect(track.pannerNode);
+                    track.pannerNode.connect(track.analyserNode);
+                } else {
+                    track.gainNode.connect(track.analyserNode);
+                }
+                track.analyserNode.connect(this.masterGain);
+
+                this.tracks.push(track);
+                this.recalculateDuration();
+                this.updateRouting();
+
+                // If currently playing, start the newly added track in sync
+                if (this.isPlaying) {
+                    this.startTrackSource(track, this.getCurrentTime());
+                }
+
+                return track;
+            }
+
+            audioBufferToArrayBuffer(audioBuffer) {
+                const numberOfChannels = audioBuffer.numberOfChannels;
+                const length = audioBuffer.length;
+                const sampleRate = audioBuffer.sampleRate;
+                const wavBuffer = new ArrayBuffer(44 + length * numberOfChannels * 2);
+                const view = new DataView(wavBuffer);
+
+                /* RIFF identifier */
+                function writeString(offset, string) {
+                    for (let i = 0; i < string.length; i++) {
+                        view.setUint8(offset + i, string.charCodeAt(i));
+                    }
+                }
+
+                writeString(0, 'RIFF');
+                view.setUint32(4, 36 + length * numberOfChannels * 2, true);
+                writeString(8, 'WAVE');
+                writeString(12, 'fmt ');
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true);
+                view.setUint16(22, numberOfChannels, true);
+                view.setUint32(24, sampleRate, true);
+                view.setUint32(28, sampleRate * numberOfChannels * 2, true);
+                view.setUint16(32, numberOfChannels * 2, true);
+                view.setUint16(34, 16, true);
+                writeString(36, 'data');
+                view.setUint32(40, length * numberOfChannels * 2, true);
+
+                let offset = 44;
+                for (let i = 0; i < length; i++) {
+                    for (let ch = 0; ch < numberOfChannels; ch++) {
+                        let sample = Math.max(-1, Math.min(1, audioBuffer.getChannelData(ch)[i]));
+                        sample = sample < 0 ? sample * 0x8000 : sample * 0x7FFF;
+                        view.setInt16(offset, sample, true);
+                        offset += 2;
+                    }
+                }
+                return wavBuffer;
+            }
+
+            removeTrack(id) {
+                const index = this.tracks.findIndex(t => t.id === id);
+                if (index !== -1) {
+                    const track = this.tracks[index];
+                    if (track.sourceNode) {
+                        try { track.sourceNode.stop(); } catch(e){}
+                        track.sourceNode.disconnect();
+                    }
+                    track.gainNode.disconnect();
+                    if (track.pannerNode) track.pannerNode.disconnect();
+                    track.analyserNode.disconnect();
+                    this.tracks.splice(index, 1);
+                    this.recalculateDuration();
+                    this.updateRouting();
+                }
+            }
+
+            clearAllTracks() {
+                this.stop();
+                this.tracks.forEach(t => {
+                    if (t.sourceNode) {
+                        try { t.sourceNode.stop(); } catch(e){}
+                        t.sourceNode.disconnect();
+                    }
+                    t.gainNode.disconnect();
+                    if (t.pannerNode) t.pannerNode.disconnect();
+                    t.analyserNode.disconnect();
+                });
+                this.tracks = [];
+                this.duration = 0;
+            }
+
+            recalculateDuration() {
+                let maxDur = 0;
+                this.tracks.forEach(t => {
+                    if (t.buffer && t.buffer.duration > maxDur) {
+                        maxDur = t.buffer.duration;
+                    }
+                });
+                this.duration = maxDur;
+            }
+
+            startTrackSource(track, offset) {
+                if (track.sourceNode) {
+                    try { track.sourceNode.stop(); } catch(e){}
+                    track.sourceNode.disconnect();
+                }
+
+                track.sourceNode = this.audioCtx.createBufferSource();
+                track.sourceNode.buffer = track.buffer;
+                track.sourceNode.loop = this.isLooping;
+
+                // Sync connection
+                track.sourceNode.connect(track.gainNode);
+
+                // Play from specified offset
+                let startOffset = offset % track.buffer.duration;
+                track.sourceNode.start(0, startOffset);
+            }
+
+            play() {
+                if (this.tracks.length === 0) return;
+                this.initContext();
+
+                if (this.isPlaying) return;
+
+                if (this.pauseOffset >= this.duration) {
+                    this.pauseOffset = 0;
+                }
+
+                this.startTime = this.audioCtx.currentTime;
+                this.tracks.forEach(track => {
+                    this.startTrackSource(track, this.pauseOffset);
+                });
+
+                this.isPlaying = true;
+                this.tick();
+            }
+
+            pause() {
+                if (!this.isPlaying) return;
+                this.pauseOffset = this.getCurrentTime();
+                this.tracks.forEach(track => {
+                    if (track.sourceNode) {
+                        try { track.sourceNode.stop(); } catch(e){}
+                        track.sourceNode.disconnect();
+                        track.sourceNode = null;
+                    }
+                });
+                this.isPlaying = false;
+                if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId);
+            }
+
+            stop() {
+                this.pauseOffset = 0;
+                this.tracks.forEach(track => {
+                    if (track.sourceNode) {
+                        try { track.sourceNode.stop(); } catch(e){}
+                        track.sourceNode.disconnect();
+                        track.sourceNode = null;
+                    }
+                });
+                this.isPlaying = false;
+                if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId);
+                if (this.onTimeUpdate) this.onTimeUpdate(0);
+            }
+
+            seek(timeInSeconds) {
+                const wasPlaying = this.isPlaying;
+                if (wasPlaying) {
+                    this.pause();
+                }
+                this.pauseOffset = Math.max(0, Math.min(timeInSeconds, this.duration));
+                if (this.onTimeUpdate) this.onTimeUpdate(this.pauseOffset);
+                if (wasPlaying) {
+                    this.play();
+                }
+            }
+
+            setTrackVolume(id, vol) {
+                const track = this.tracks.find(t => t.id === id);
+                if (track) {
+                    track.volume = vol;
+                    this.updateRouting();
+                }
+            }
+
+            setTrackPan(id, pan) {
+                const track = this.tracks.find(t => t.id === id);
+                if (track && track.pannerNode) {
+                    track.pan = pan;
+                    track.pannerNode.pan.setValueAtTime(pan, this.audioCtx.currentTime);
+                }
+            }
+
+            toggleMute(id) {
+                const track = this.tracks.find(t => t.id === id);
+                if (track) {
+                    track.isMuted = !track.isMuted;
+                    this.updateRouting();
+                }
+            }
+
+            toggleSolo(id) {
+                const track = this.tracks.find(t => t.id === id);
+                if (track) {
+                    track.isSoloed = !track.isSoloed;
+                    this.updateRouting();
+                }
+            }
+
+            resetMutes() {
+                this.tracks.forEach(t => t.isMuted = false);
+                this.updateRouting();
+            }
+
+            resetSolos() {
+                this.tracks.forEach(t => t.isSoloed = false);
+                this.updateRouting();
+            }
+
+            // Core DAW Solo/Mute signal matrix router logic
+            updateRouting() {
+                if (!this.audioCtx) return;
+                const anySolo = this.tracks.some(t => t.isSoloed);
+
+                this.tracks.forEach(track => {
+                    let targetGain = track.volume;
+
+                    if (anySolo) {
+                        // If any track is soloed, only soloed tracks sound
+                        if (!track.isSoloed || track.isMuted) {
+                            targetGain = 0;
+                        }
+                    } else if (track.isMuted) {
+                        targetGain = 0;
+                    }
+
+                    track.gainNode.gain.setValueAtTime(targetGain, this.audioCtx.currentTime);
+                });
+            }
+
+            tick() {
+                if (!this.isPlaying) return;
+                const curr = this.getCurrentTime();
+
+                if (this.onTimeUpdate) {
+                    this.onTimeUpdate(curr);
+                }
+
+                if (!this.isLooping && curr >= this.duration && this.duration > 0) {
+                    this.stop();
+                    if (this.onEnded) this.onEnded();
+                    return;
+                }
+
+                this.animationFrameId = requestAnimationFrame(() => this.tick());
+            }
+        }
+
+        // Real-Time Demo Stem Audio Synthesizer (Zero-external dependency demo audio generator)
+        async function createSyntheticDemoStems(audioCtx) {
+            const sampleRate = audioCtx.sampleRate;
+            const duration = 8.0; // 8 Seconds loopable beat
+            const numFrames = sampleRate * duration;
+            const bpm = 120;
+            const beatSec = 60 / bpm;
+
+            // Helper to build audio buffer
+            const createBuffer = () => audioCtx.createBuffer(2, numFrames, sampleRate);
+
+            // 1. DRUMS BUFFER
+            const drumBuf = createBuffer();
+            const dL = drumBuf.getChannelData(0);
+            const dR = drumBuf.getChannelData(1);
+            for (let i = 0; i < numFrames; i++) {
+                const t = i / sampleRate;
+                const beatPos = t % beatSec;
+                const barPos = t % (beatSec * 4);
+
+                let sample = 0;
+                // Kick Drum (Quarter notes)
+                if (beatPos < 0.15) {
+                    const freq = 120 * Math.exp(-beatPos * 30);
+                    sample += Math.sin(2 * Math.PI * freq * beatPos) * Math.exp(-beatPos * 15);
+                }
+                // Snare Drum (Beats 2 & 4)
+                const isSnareBeat = (barPos >= beatSec && barPos < beatSec * 1.1) || (barPos >= beatSec * 3 && barPos < beatSec * 3.1);
+                if (isSnareBeat) {
+                    const snarePos = barPos % beatSec;
+                    const noise = (Math.random() * 2 - 1) * Math.exp(-snarePos * 20);
+                    const tone = Math.sin(2 * Math.PI * 180 * snarePos) * Math.exp(-snarePos * 25);
+                    sample += noise * 0.7 + tone * 0.3;
+                }
+                // Hi-Hat (8th notes)
+                const eighthPos = t % (beatSec / 2);
+                if (eighthPos < 0.05) {
+                    sample += (Math.random() * 2 - 1) * Math.exp(-eighthPos * 60) * 0.3;
+                }
+
+                dL[i] = sample * 0.7;
+                dR[i] = sample * 0.7;
+            }
+
+            // 2. BASS BUFFER
+            const bassBuf = createBuffer();
+            const bL = bassBuf.getChannelData(0);
+            const bR = bassBuf.getChannelData(1);
+            const bassNotes = [55, 55, 65.41, 49]; // A1, A1, C2, G1
+            for (let i = 0; i < numFrames; i++) {
+                const t = i / sampleRate;
+                const barIndex = Math.floor(t / (beatSec * 2)) % bassNotes.length;
+                const noteFreq = bassNotes[barIndex];
+                const notePos = t % (beatSec / 2);
+
+                // Sawtooth bass synth
+                let saw = 0;
+                for (let h = 1; h <= 6; h++) {
+                    saw += (Math.sin(2 * Math.PI * noteFreq * h * t) / h);
+                }
+                saw *= Math.exp(-notePos * 4) * 0.4;
+                bL[i] = saw;
+                bR[i] = saw;
+            }
+
+            // 3. SYNTH ARPEGGIO BUFFER
+            const synthBuf = createBuffer();
+            const sL = synthBuf.getChannelData(0);
+            const sR = synthBuf.getChannelData(1);
+            const arpeggio = [220, 261.63, 329.63, 392.00, 440, 523.25, 659.25, 783.99]; // A minor 7 arp
+            for (let i = 0; i < numFrames; i++) {
+                const t = i / sampleRate;
+                const arpIndex = Math.floor(t / (beatSec / 4)) % arpeggio.length;
+                const freq = arpeggio[arpIndex];
+                const notePos = t % (beatSec / 4);
+
+                const tone = Math.sin(2 * Math.PI * freq * t) * Math.exp(-notePos * 12);
+                const pan = Math.sin(t * 2); // Auto-pan movement
+                sL[i] = tone * (0.5 - pan * 0.3);
+                sR[i] = tone * (0.5 + pan * 0.3);
+            }
+
+            // 4. MELODIC LEAD / VOCAL STEM
+            const leadBuf = createBuffer();
+            const lL = leadBuf.getChannelData(0);
+            const lR = leadBuf.getChannelData(1);
+            const leadMelody = [440, 0, 523.25, 587.33, 659.25, 587.33, 523.25, 440];
+            for (let i = 0; i < numFrames; i++) {
+                const t = i / sampleRate;
+                const melIndex = Math.floor(t / beatSec) % leadMelody.length;
+                const freq = leadMelody[melIndex];
+                
+                if (freq > 0) {
+                    const notePos = t % beatSec;
+                    // Vocal-like sine with vibrato
+                    const vibrato = Math.sin(2 * Math.PI * 5 * t) * 4;
+                    const tone = Math.sin(2 * Math.PI * (freq + vibrato) * t) * Math.exp(-notePos * 2);
+                    lL[i] = tone * 0.3;
+                    lR[i] = tone * 0.3;
+                } else {
+                    lL[i] = 0;
+                    lR[i] = 0;
+                }
+            }
+
+            return [
+                { name: 'Drums Stem.wav', buffer: drumBuf },
+                { name: 'Bass Line Stem.wav', buffer: bassBuf },
+                { name: 'Synth Chords Stem.wav', buffer: synthBuf },
+                { name: 'Vocal Lead Stem.wav', buffer: leadBuf }
+            ];
+        }
+
+        // Application Controller & UI Binder
+        document.addEventListener('DOMContentLoaded', async () => {
+            const engine = new StemPlayerEngine();
+            const storage = new SessionStorageManager();
+            await storage.init();
+
+            let activeSessionId = null;
+
+            // DOM Elements
+            const playBtn = document.getElementById('play-btn');
+            const stopBtn = document.getElementById('stop-btn');
+            const loopBtn = document.getElementById('loop-btn');
+            const masterVol = document.getElementById('master-volume');
+            const masterVolReadout = document.getElementById('master-vol-readout');
+            const currentTimeEl = document.getElementById('current-time');
+            const totalDurationEl = document.getElementById('total-duration');
+            const trackListEl = document.getElementById('track-list');
+            const emptyStateEl = document.getElementById('empty-state');
+            const dropZone = document.getElementById('drop-zone');
+            const fileInput = document.getElementById('stem-file-input');
+            const loadDemoBtn = document.getElementById('load-demo-btn');
+            const emptyDemoBtn = document.getElementById('empty-demo-btn');
+            const clearAllBtn = document.getElementById('clear-all-btn');
+            const unmuteAllBtn = document.getElementById('unmute-all-btn');
+            const unsoloAllBtn = document.getElementById('unsolo-all-btn');
+            const playhead = document.getElementById('playhead');
+            const timelineContainer = document.getElementById('timeline-container');
+            const masterWaveformCanvas = document.getElementById('master-waveform-canvas');
+
+            // Session Modal Elements
+            const sessionsDrawerBtn = document.getElementById('sessions-drawer-btn');
+            const saveSessionBtn = document.getElementById('save-session-btn');
+            const sessionsModal = document.getElementById('sessions-modal');
+            const closeSessionsBtn = document.getElementById('close-sessions-btn');
+            const sessionsListEl = document.getElementById('sessions-list');
+            const sessionCountBadge = document.getElementById('session-count-badge');
+            const newSessionPromptBtn = document.getElementById('new-session-prompt-btn');
+
+            // Format seconds into MM:SS.ms
+            function formatTime(seconds) {
+                if (isNaN(seconds) || seconds < 0) return '00:00.00';
+                const m = Math.floor(seconds / 60);
+                const s = Math.floor(seconds % 60);
+                const ms = Math.floor((seconds % 1) * 100);
+                return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${ms.toString().padStart(2, '0')}`;
+            }
+
+            // Update Sessions UI Badge & Modal List
+            async function refreshSessionsUI() {
+                const sessions = await storage.getAllSessions();
+                sessionCountBadge.textContent = sessions.length;
+
+                if (sessions.length === 0) {
+                    sessionsListEl.innerHTML = `<div class="text-center py-8 text-gray-500 text-sm">No saved sessions found. Click "Save Session" to store your mix.</div>`;
+                    return;
+                }
+
+                sessionsListEl.innerHTML = sessions.map(s => `
+                    <div class="bg-daw-bg border border-daw-border rounded-xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${activeSessionId === s.id ? 'border-cyan-500 bg-cyan-950/20' : ''}">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h4 class="font-bold text-white text-base">${s.name}</h4>
+                                ${activeSessionId === s.id ? '<span class="text-[10px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400 font-semibold border border-cyan-500/30">ACTIVE</span>' : ''}
+                            </div>
+                            <p class="text-xs text-gray-400 mt-0.5">Saved: ${new Date(s.updatedAt).toLocaleString()} • ${s.stems.length} Stems</p>
+                        </div>
+                        <div class="flex items-center gap-2 w-full sm:w-auto justify-end">
+                            <button data-load-id="${s.id}" class="px-3 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded text-xs font-semibold transition-all">
+                                Load
+                            </button>
+                            <button data-delete-id="${s.id}" class="px-2.5 py-1.5 bg-daw-panel hover:bg-red-500/20 border border-daw-border hover:border-red-500/40 text-gray-400 hover:text-red-400 rounded text-xs transition-all">
+                                <i class="fa-solid fa-trash-can"></i>
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+
+                // Bind click events on session item buttons
+                sessionsListEl.querySelectorAll('[data-load-id]').forEach(btn => {
+                    btn.addEventListener('click', () => loadSession(btn.getAttribute('data-load-id')));
+                });
+
+                sessionsListEl.querySelectorAll('[data-delete-id]').forEach(btn => {
+                    btn.addEventListener('click', async () => {
+                        const id = btn.getAttribute('data-delete-id');
+                        await storage.deleteSession(id);
+                        if (activeSessionId === id) activeSessionId = null;
+                        await refreshSessionsUI();
+                    });
+                });
+            }
+
+            // Save Current Active State to IndexedDB
+            async function saveCurrentSession() {
+                if (engine.tracks.length === 0) {
+                    alert("Please add stems or load a demo before saving a session.");
+                    return;
+                }
+
+                const defaultName = activeSessionId ? `Session ${new Date().toLocaleTimeString()}` : `Song Mix ${new Date().toLocaleDateString()}`;
+                const name = prompt("Enter a name for this Session:", defaultName);
+                if (!name) return;
+
+                const stemsData = engine.tracks.map(t => ({
+                    id: t.id,
+                    name: t.name,
+                    volume: t.volume,
+                    pan: t.pan,
+                    isMuted: t.isMuted,
+                    isSoloed: t.isSoloed,
+                    audioBuffer: t.rawBuffer
+                }));
+
+                const session = {
+                    id: 'session-' + Date.now(),
+                    name: name,
+                    updatedAt: Date.now(),
+                    stems: stemsData
+                };
+
+                await storage.saveSession(session);
+                activeSessionId = session.id;
+                await refreshSessionsUI();
+                sessionsModal.classList.add('hidden');
+            }
+
+            // Load Session from IndexedDB
+            async function loadSession(sessionId) {
+                const sessions = await storage.getAllSessions();
+                const session = sessions.find(s => s.id === sessionId);
+                if (!session) return;
+
+                engine.clearAllTracks();
+                trackListEl.innerHTML = '';
+
+                engine.initContext();
+                for (let stem of session.stems) {
+                    try {
+                        const decodedBuffer = await engine.audioCtx.decodeAudioData(stem.audioBuffer.slice(0));
+                        const track = await engine.addTrack(decodedBuffer, stem.name, stem.audioBuffer);
+                        
+                        // Restore mixer states
+                        track.volume = stem.volume ?? 1.0;
+                        track.pan = stem.pan ?? 0;
+                        track.isMuted = stem.isMuted ?? false;
+                        track.isSoloed = stem.isSoloed ?? false;
+                        
+                        if (track.pannerNode) {
+                            track.pannerNode.pan.setValueAtTime(track.pan, engine.audioCtx.currentTime);
+                        }
+
+                        renderTrackStrip(track);
+                    } catch (e) {
+                        console.error("Failed loading stem:", stem.name, e);
+                    }
+                }
+
+                engine.updateRouting();
+                updateMuteSoloStyles();
+                activeSessionId = session.id;
+                checkEmptyState();
+                drawMasterWaveform();
+                await refreshSessionsUI();
+                sessionsModal.classList.add('hidden');
+            }
+
+            // Drawer Modal Toggles
+            sessionsDrawerBtn.addEventListener('click', async () => {
+                await refreshSessionsUI();
+                sessionsModal.classList.remove('hidden');
+            });
+            closeSessionsBtn.addEventListener('click', () => sessionsModal.classList.add('hidden'));
+            saveSessionBtn.addEventListener('click', saveCurrentSession);
+            newSessionPromptBtn.addEventListener('click', saveCurrentSession);
+
+            // Update Timeline UI
+            engine.onTimeUpdate = (time) => {
+                currentTimeEl.textContent = formatTime(time);
+                if (engine.duration > 0) {
+                    const progress = (time / engine.duration) * 100;
+                    playhead.style.left = `${Math.min(progress, 100)}%`;
+                } else {
+                    playhead.style.left = '0%';
+                }
+            };
+
+            engine.onEnded = () => {
+                playBtn.innerHTML = '<i class="fa-solid fa-play ml-0.5"></i>';
+                playBtn.classList.replace('bg-amber-500', 'bg-emerald-500');
+            };
+
+            // Master Transport Listeners
+            playBtn.addEventListener('click', () => {
+                if (engine.tracks.length === 0) return;
+                engine.initContext();
+                if (engine.isPlaying) {
+                    engine.pause();
+                    playBtn.innerHTML = '<i class="fa-solid fa-play ml-0.5"></i>';
+                    playBtn.classList.replace('bg-amber-500', 'bg-emerald-500');
+                } else {
+                    engine.play();
+                    playBtn.innerHTML = '<i class="fa-solid fa-pause"></i>';
+                    playBtn.classList.replace('bg-emerald-500', 'bg-amber-500');
+                }
+            });
+
+            stopBtn.addEventListener('click', () => {
+                engine.stop();
+                playBtn.innerHTML = '<i class="fa-solid fa-play ml-0.5"></i>';
+                playBtn.classList.replace('bg-amber-500', 'bg-emerald-500');
+            });
+
+            loopBtn.addEventListener('click', () => {
+                engine.isLooping = !engine.isLooping;
+                loopBtn.classList.toggle('text-indigo-400', engine.isLooping);
+                loopBtn.classList.toggle('border-indigo-500', engine.isLooping);
+                loopBtn.classList.toggle('bg-indigo-500/10', engine.isLooping);
+                
+                // Update active tracks loop state
+                engine.tracks.forEach(t => {
+                    if (t.sourceNode) t.sourceNode.loop = engine.isLooping;
+                });
+            });
+
+            masterVol.addEventListener('input', (e) => {
+                const val = parseFloat(e.target.value);
+                engine.setMasterVolume(val);
+                masterVolReadout.textContent = `${Math.round(val * 100)}%`;
+            });
+
+            // Timeline Scrubbing
+            timelineContainer.addEventListener('click', (e) => {
+                if (engine.duration === 0) return;
+                const rect = timelineContainer.getBoundingClientRect();
+                const clickX = e.clientX - rect.left;
+                const ratio = Math.max(0, Math.min(clickX / rect.width, 1));
+                engine.seek(ratio * engine.duration);
+            });
+
+            // Render Overview Composite Master Waveform Canvas
+            function drawMasterWaveform() {
+                const canvas = masterWaveformCanvas;
+                const ctx = canvas.getContext('2d');
+                canvas.width = timelineContainer.clientWidth;
+                canvas.height = timelineContainer.clientHeight;
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                if (engine.tracks.length === 0 || engine.duration === 0) return;
+
+                ctx.fillStyle = '#6366f1';
+                ctx.globalAlpha = 0.3;
+
+                const width = canvas.width;
+                const height = canvas.height;
+                const center = height / 2;
+
+                // Simple render of first track or mixed waveform
+                const buffer = engine.tracks[0].buffer;
+                const data = buffer.getChannelData(0);
+                const step = Math.ceil(data.length / width);
+
+                ctx.beginPath();
+                for (let i = 0; i < width; i++) {
+                    let min = 1.0;
+                    let max = -1.0;
+                    for (let j = 0; j < step; j += 10) {
+                        const datum = data[(i * step) + j];
+                        if (datum < min) min = datum;
+                        if (datum > max) max = datum;
+                    }
+                    ctx.fillRect(i, center + min * center, 1, Math.max(1, (max - min) * center));
+                }
+            }
+
+            // Track Element UI Generator
+            function renderTrackStrip(track) {
+                const strip = document.createElement('div');
+                strip.id = `strip-${track.id}`;
+                strip.className = 'bg-daw-panel border border-daw-border rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 shadow-md transition-all hover:border-gray-600';
+
+                strip.innerHTML = `
+                    <!-- Track Details -->
+                    <div class="flex items-center gap-3 w-full md:w-56 shrink-0">
+                        <div class="w-2 h-10 rounded bg-indigo-500"></div>
+                        <div class="truncate">
+                            <h4 class="font-semibold text-sm text-white truncate">${track.name}</h4>
+                            <span class="text-[10px] font-mono text-gray-400">${track.buffer.duration.toFixed(1)}s • ${track.buffer.numberOfChannels} Ch</span>
+                        </div>
+                    </div>
+
+                    <!-- Visualizer Canvas & VU Meter -->
+                    <div class="flex-1 flex items-center gap-3 bg-daw-bg/60 p-2 rounded-lg border border-daw-border/50 h-14 overflow-hidden relative">
+                        <canvas id="viz-${track.id}" class="w-full h-full"></canvas>
+                        <div class="w-2 h-full bg-daw-bg rounded overflow-hidden flex flex-col justify-end p-0.5 border border-daw-border">
+                            <div id="meter-${track.id}" class="w-full bg-emerald-400 rounded-sm transition-all duration-75" style="height: 0%;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Channel Controls (Mute, Solo, Volume, Pan) -->
+                    <div class="flex flex-wrap items-center gap-4 shrink-0 justify-between md:justify-end">
+                        
+                        <!-- Mute / Solo Buttons -->
+                        <div class="flex items-center gap-1.5">
+                            <button id="mute-${track.id}" class="w-8 h-8 rounded font-bold text-xs border border-daw-border bg-daw-bg text-gray-400 hover:text-yellow-400 transition-all">
+                                M
+                            </button>
+                            <button id="solo-${track.id}" class="w-8 h-8 rounded font-bold text-xs border border-daw-border bg-daw-bg text-gray-400 hover:text-cyan-400 transition-all">
+                                S
+                            </button>
+                        </div>
+
+                        <!-- Pan Knob Slider -->
+                        <div class="flex flex-col items-center">
+                            <span class="text-[9px] font-semibold text-gray-400 uppercase tracking-wider">Pan</span>
+                            <div class="flex items-center gap-1">
+                                <span class="text-[10px] font-mono text-gray-500">L</span>
+                                <input type="range" id="pan-${track.id}" min="-1" max="1" step="0.05" value="0" class="w-16 accent-indigo-400">
+                                <span class="text-[10px] font-mono text-gray-500">R</span>
+                            </div>
+                        </div>
+
+                        <!-- Gain Volume Slider -->
+                        <div class="flex flex-col">
+                            <div class="flex justify-between items-center text-[9px] font-semibold text-gray-400 uppercase tracking-wider">
+                                <span>Vol</span>
+                                <span id="vol-txt-${track.id}" class="font-mono text-gray-300">100%</span>
+                            </div>
+                            <input type="range" id="vol-${track.id}" min="0" max="1.5" step="0.01" value="1" class="w-24 accent-indigo-500">
+                        </div>
+
+                        <!-- Track Delete -->
+                        <button id="del-${track.id}" class="w-8 h-8 rounded text-gray-500 hover:text-red-400 hover:bg-red-500/10 transition-all flex items-center justify-center">
+                            <i class="fa-solid fa-xmark"></i>
+                        </button>
+                    </div>
+                `;
+
+                trackListEl.appendChild(strip);
+
+                // Attach Track Control Listeners
+                const muteBtn = document.getElementById(`mute-${track.id}`);
+                const soloBtn = document.getElementById(`solo-${track.id}`);
+                const volInput = document.getElementById(`vol-${track.id}`);
+                const volTxt = document.getElementById(`vol-txt-${track.id}`);
+                const panInput = document.getElementById(`pan-${track.id}`);
+                const delBtn = document.getElementById(`del-${track.id}`);
+
+                muteBtn.addEventListener('click', () => {
+                    engine.toggleMute(track.id);
+                    updateMuteSoloStyles();
+                });
+
+                soloBtn.addEventListener('click', () => {
+                    engine.toggleSolo(track.id);
+                    updateMuteSoloStyles();
+                });
+
+                volInput.addEventListener('input', (e) => {
+                    const val = parseFloat(e.target.value);
+                    engine.setTrackVolume(track.id, val);
+                    volTxt.textContent = `${Math.round(val * 100)}%`;
+                });
+
+                panInput.addEventListener('input', (e) => {
+                    engine.setTrackPan(track.id, parseFloat(e.target.value));
+                });
+
+                delBtn.addEventListener('click', () => {
+                    engine.removeTrack(track.id);
+                    strip.remove();
+                    checkEmptyState();
+                    drawMasterWaveform();
+                });
+
+                // Render track canvas waveform background
+                drawTrackWaveform(track);
+                // Start visualizer meter animation loop
+                animateTrackVisualizer(track);
+            }
+
+            // Sync visual button styles for Mute/Solo states across tracks
+            function updateMuteSoloStyles() {
+                engine.tracks.forEach(track => {
+                    const muteBtn = document.getElementById(`mute-${track.id}`);
+                    const soloBtn = document.getElementById(`solo-${track.id}`);
+                    if (!muteBtn || !soloBtn) return;
+
+                    if (track.isMuted) {
+                        muteBtn.className = 'w-8 h-8 rounded font-bold text-xs bg-yellow-500 text-slate-950 border border-yellow-400 shadow-sm shadow-yellow-500/30';
+                    } else {
+                        muteBtn.className = 'w-8 h-8 rounded font-bold text-xs border border-daw-border bg-daw-bg text-gray-400 hover:text-yellow-400 transition-all';
+                    }
+
+                    if (track.isSoloed) {
+                        soloBtn.className = 'w-8 h-8 rounded font-bold text-xs bg-cyan-500 text-slate-950 border border-cyan-400 shadow-sm shadow-cyan-500/30';
+                    } else {
+                        soloBtn.className = 'w-8 h-8 rounded font-bold text-xs border border-daw-border bg-daw-bg text-gray-400 hover:text-cyan-400 transition-all';
+                    }
+                });
+            }
+
+            // Draw individual static stem waveform on channel strip canvas
+            function drawTrackWaveform(track) {
+                const canvas = document.getElementById(`viz-${track.id}`);
+                if (!canvas) return;
+                const ctx = canvas.getContext('2d');
+                canvas.width = canvas.clientWidth;
+                canvas.height = canvas.clientHeight;
+
+                const buffer = track.buffer;
+                const data = buffer.getChannelData(0);
+                const step = Math.ceil(data.length / canvas.width);
+                const amp = canvas.height / 2;
+
+                ctx.fillStyle = '#4f46e5';
+                ctx.globalAlpha = 0.4;
+
+                for (let i = 0; i < canvas.width; i++) {
+                    let min = 1.0;
+                    let max = -1.0;
+                    for (let j = 0; j < step; j += 15) {
+                        const datum = data[(i * step) + j];
+                        if (datum < min) min = datum;
+                        if (datum > max) max = datum;
+                    }
+                    ctx.fillRect(i, amp + min * amp, 1, Math.max(1, (max - min) * amp));
+                }
+            }
+
+            // Real-time Peak Meter & Frequency Animation
+            function animateTrackVisualizer(track) {
+                const meterEl = document.getElementById(`meter-${track.id}`);
+                const dataArray = new Uint8Array(track.analyserNode.frequencyBinCount);
+
+                function draw() {
+                    if (document.getElementById(`strip-${track.id}`)) {
+                        if (engine.isPlaying) {
+                            track.analyserNode.getByteFrequencyData(dataArray);
+                            let sum = 0;
+                            for (let i = 0; i < dataArray.length; i++) {
+                                sum += dataArray[i];
+                            }
+                            const average = sum / dataArray.length;
+                            const levelPercent = Math.min(100, (average / 128) * 100);
+                            
+                            if (meterEl) {
+                                meterEl.style.height = `${levelPercent}%`;
+                                if (levelPercent > 85) {
+                                    meterEl.className = 'w-full bg-red-500 rounded-sm';
+                                } else if (levelPercent > 60) {
+                                    meterEl.className = 'w-full bg-amber-400 rounded-sm';
+                                } else {
+                                    meterEl.className = 'w-full bg-emerald-400 rounded-sm';
+                                }
+                            }
+                        } else {
+                            if (meterEl) meterEl.style.height = '0%';
+                        }
+                        requestAnimationFrame(draw);
+                    }
+                }
+                draw();
+            }
+
+            function checkEmptyState() {
+                if (engine.tracks.length === 0) {
+                    emptyStateEl.classList.remove('hidden');
+                    totalDurationEl.textContent = '00:00.00';
+                } else {
+                    emptyStateEl.classList.add('hidden');
+                    totalDurationEl.textContent = formatTime(engine.duration);
+                }
+            }
+
+            // File Handling (Drop & Upload)
+            async function processAudioFiles(files) {
+                engine.initContext();
+                for (let file of files) {
+                    if (!file.type.startsWith('audio/') && !file.name.match(/\.(wav|mp3|aac|ogg|flac)$/i)) continue;
+                    try {
+                        const arrayBuffer = await file.arrayBuffer();
+                        const decodedBuffer = await engine.audioCtx.decodeAudioData(arrayBuffer);
+                        const track = await engine.addTrack(decodedBuffer, file.name);
+                        renderTrackStrip(track);
+                    } catch (err) {
+                        console.error("Error decoding audio file:", file.name, err);
+                    }
+                }
+                checkEmptyState();
+                drawMasterWaveform();
+            }
+
+            // Load Demo Audio Synthetic Stems
+            async function loadDemoStems() {
+                engine.initContext();
+                loadDemoBtn.disabled = true;
+                loadDemoBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating Synth Stems...';
+
+                try {
+                    const demoStems = await createSyntheticDemoStems(engine.audioCtx);
+                    for (let stem of demoStems) {
+                        const track = await engine.addTrack(stem.buffer, stem.name);
+                        renderTrackStrip(track);
+                    }
+                    checkEmptyState();
+                    drawMasterWaveform();
+                } catch (e) {
+                    console.error("Failed to generate synth stems", e);
+                } finally {
+                    loadDemoBtn.disabled = false;
+                    loadDemoBtn.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Load Demo Track';
+                }
+            }
+
+            // Global Control Listeners
+            loadDemoBtn.addEventListener('click', loadDemoStems);
+            emptyDemoBtn.addEventListener('click', loadDemoStems);
+
+            fileInput.addEventListener('change', (e) => {
+                if (e.target.files.length > 0) {
+                    processAudioFiles(e.target.files);
+                }
+            });
+
+            clearAllBtn.addEventListener('click', () => {
+                engine.clearAllTracks();
+                trackListEl.innerHTML = '';
+                checkEmptyState();
+                drawMasterWaveform();
+                playBtn.innerHTML = '<i class="fa-solid fa-play ml-0.5"></i>';
+                playBtn.classList.replace('bg-amber-500', 'bg-emerald-500');
+            });
+
+            unmuteAllBtn.addEventListener('click', () => {
+                engine.resetMutes();
+                updateMuteSoloStyles();
+            });
+
+            unsoloAllBtn.addEventListener('click', () => {
+                engine.resetSolos();
+                updateMuteSoloStyles();
+            });
+
+            // Drag and Drop Events
+            ['dragenter', 'dragover'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.add('drag-over');
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                dropZone.addEventListener(eventName, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    dropZone.classList.remove('drag-over');
+                }, false);
+            });
+
+            dropZone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+                if (files.length > 0) {
+                    processAudioFiles(files);
+                }
+            });
+
+            // Handle Resize for Canvases
+            window.addEventListener('resize', () => {
+                drawMasterWaveform();
+                engine.tracks.forEach(drawTrackWaveform);
+            });
+        });
+    </script>
+</body>
+</html>
